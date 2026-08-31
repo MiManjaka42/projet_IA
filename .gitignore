@@ -216,3 +216,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project-specific: DVC-tracked large files (never commit these directly to Git)
+models/*.pkl
+!models/.gitkeep
+reports/*.html
+!reports/.gitkeep
+mlruns/
+mlartifacts/
