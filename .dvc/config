@@ -1,0 +1,4 @@
+[core]
+    remote = gdrive-remote
+['remote "gdrive-remote"']
+    url = gdrive://1g16Baio9uTdtRshGTjTNDV_am7fFdaz-
