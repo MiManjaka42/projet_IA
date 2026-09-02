@@ -1,0 +1,18 @@
+{
+  "run_id": "fa04fe2e3aea4e2baf2735ab4b8d57e2",
+  "run_name": "random_forest_balanced",
+  "experiment_name": "credit_scoring_rf_tuned",
+  "metrics": {
+    "roc_auc": 0.8656825430618846,
+    "precision": 0.22798316801923654,
+    "recall": 0.7566084788029925,
+    "f1": 0.3503868807021596
+  },
+  "params": {
+    "n_estimators": "200",
+    "max_depth": "10",
+    "class_weight": "balanced",
+    "random_state": "42",
+    "n_jobs": "-1"
+  }
+}
