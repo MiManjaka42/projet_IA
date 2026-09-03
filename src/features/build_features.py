@@ -34,6 +34,7 @@ X_TEST_PATH = "data/X_test.csv"
 Y_TRAIN_PATH = "data/y_train.csv"
 Y_TEST_PATH = "data/y_test.csv"
 SCALER_PATH = "models/scaler.pkl"
+FEATURE_NAMES_PATH = "models/feature_names.pkl"
 
 PAST_DUE_COLS = [
     "NumberOfTime30-59DaysPastDueNotWorse",
@@ -127,8 +128,15 @@ def main() -> None:
     y_test.to_csv(Y_TEST_PATH)
     joblib.dump(scaler, SCALER_PATH)
 
+    # Sauvegardé APRÈS la création des features dérivées et l'encodage :
+    # contient la liste exacte et l'ordre exact des colonnes vues par le
+    # modèle à l'entraînement. L'API (src/api/main.py) doit s'aligner
+    # dessus sans jamais recalculer indépendamment ses propres colonnes,
+    # sinon ValueError "feature names should match those passed during fit".
+    joblib.dump(list(X_train.columns), FEATURE_NAMES_PATH)
+
     print(f"Fichiers sauvegardés : {X_TRAIN_PATH}, {X_TEST_PATH}, "
-          f"{Y_TRAIN_PATH}, {Y_TEST_PATH}, {SCALER_PATH}")
+          f"{Y_TRAIN_PATH}, {Y_TEST_PATH}, {SCALER_PATH}, {FEATURE_NAMES_PATH}")
 
 
 if __name__ == "__main__":
