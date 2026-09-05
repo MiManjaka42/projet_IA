@@ -224,3 +224,5 @@ reports/*.html
 !reports/.gitkeep
 mlruns/
 mlartifacts/
+
+./README.md
