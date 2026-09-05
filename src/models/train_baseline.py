@@ -1,25 +1,3 @@
-"""
-Modèle baseline — régression logistique, avec tracking MLflow.
-
-Pourquoi commencer par une régression logistique : c'est un modèle simple
-et interprétable qui sert de référence. Si un modèle plus complexe (Étape
-2.4) ne fait pas mieux que cette baseline, ce n'est pas la peine de le
-garder.
-
-class_weight="balanced" : sans ça, un modèle qui prédit toujours "pas de
-défaut" obtiendrait déjà ~93% d'accuracy sur ce dataset déséquilibré (voir
-taux positif ~0.067 mesuré à l'étape de feature engineering), sans avoir
-rien appris d'utile. Ce paramètre pénalise davantage les erreurs sur la
-classe minoritaire (les vrais défauts), ce qui est exactement ce qui compte
-métier (rater un défaut coûte plus cher que refuser un bon client).
-
-Usage :
-    python -m src.models.train_baseline
-
-Prérequis : avoir déjà exécuté `python -m src.features.build_features`
-(ce script lit data/X_train.csv, X_test.csv, y_train.csv, y_test.csv).
-"""
-
 import mlflow
 import mlflow.sklearn
 import pandas as pd
@@ -43,7 +21,6 @@ MODEL_PARAMS = {
 
 
 def load_features() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
-    """Charge les artefacts produits par src/features/build_features.py."""
     X_train = pd.read_csv(X_TRAIN_PATH, index_col=0)
     X_test = pd.read_csv(X_TEST_PATH, index_col=0)
     y_train = pd.read_csv(Y_TRAIN_PATH, index_col=0).iloc[:, 0]
@@ -57,8 +34,7 @@ def train_and_log(
     y_train: pd.Series,
     y_test: pd.Series,
 ) -> LogisticRegression:
-    """Entraîne la régression logistique baseline et logge tout dans MLflow."""
-
+    
     mlflow.set_experiment(EXPERIMENT_NAME)
 
     with mlflow.start_run(run_name=RUN_NAME):

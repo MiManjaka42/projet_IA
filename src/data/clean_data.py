@@ -1,26 +1,3 @@
-"""
-Nettoyage du dataset de scoring crédit.
-
-Traite les 5 problèmes identifiés dans l'EDA (notebooks/eda_01.ipynb,
-notebooks/eda_02.ipynb) :
-  1. Codes sentinelles (96/98) dans les colonnes de retard de paiement
-     -> remplacés par NaN (ce ne sont pas de vrais comptages).
-  2. age == 0 (valeur impossible) -> lignes supprimées.
-  3. Outliers extrêmes sur les ratios (RevolvingUtilizationOfUnsecuredLines,
-     DebtRatio) -> clipping au percentile 99.
-  4. MonthlyIncome manquant (~20%) -> imputation par la médiane
-     (distribution asymétrique, la médiane est robuste aux hauts revenus).
-  5. NumberOfDependents manquant -> imputation par le mode
-     (hypothèse la plus neutre en l'absence d'info).
-
-L'ordre d'exécution compte : sentinelles -> lignes impossibles -> clipping
--> imputation. Sinon les statistiques de clipping/imputation seraient
-faussées par des valeurs aberrantes encore présentes.
-
-Usage :
-    python -m src.data.clean_data
-"""
-
 import numpy as np
 import pandas as pd
 
@@ -40,7 +17,6 @@ OUTLIER_COLS = [
 
 
 def handle_sentinel_past_due_values(df: pd.DataFrame) -> pd.DataFrame:
-    """Remplace les codes d'erreur de saisie (96/98) par NaN."""
     df = df.copy()
     for col in PAST_DUE_COLS:
         n_sentinels = df[col].isin([96, 98]).sum()
@@ -52,7 +28,6 @@ def handle_sentinel_past_due_values(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def remove_impossible_age(df: pd.DataFrame) -> pd.DataFrame:
-    """Supprime les lignes avec un âge impossible (age == 0)."""
     n_before = len(df)
     df = df[df["age"] > 0].copy()
     n_removed = n_before - len(df)
@@ -63,7 +38,6 @@ def remove_impossible_age(df: pd.DataFrame) -> pd.DataFrame:
 def clip_outliers(
     df: pd.DataFrame, columns: list[str], upper_quantile: float = 0.99
 ) -> pd.DataFrame:
-    """Clippe les valeurs extrêmes des colonnes données au percentile donné."""
     df = df.copy()
     for col in columns:
         cap = df[col].quantile(upper_quantile)
@@ -77,8 +51,6 @@ def clip_outliers(
 
 
 def impute_missing_values(df: pd.DataFrame) -> pd.DataFrame:
-    """Impute les valeurs manquantes : médiane pour les valeurs continues,
-    mode pour les comptages discrets."""
     df = df.copy()
 
     monthly_income_median = df["MonthlyIncome"].median()
@@ -110,7 +82,6 @@ def impute_missing_values(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def clean_pipeline(df: pd.DataFrame) -> pd.DataFrame:
-    """Enchaîne les étapes de nettoyage dans le bon ordre."""
     df = handle_sentinel_past_due_values(df)
     df = remove_impossible_age(df)
     df = clip_outliers(df, OUTLIER_COLS)

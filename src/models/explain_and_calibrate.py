@@ -1,35 +1,9 @@
-"""
-Interprétabilité (SHAP) et optimisation du seuil de décision par coût métier.
-
-Pourquoi SHAP : un modèle de type "boîte noire" (Random Forest) donne une
-prédiction sans expliquer pourquoi. Pour un crédit refusé, l'institution
-(et parfois la réglementation) doit pouvoir dire *pourquoi*. SHAP attribue
-à chaque feature sa contribution à la prédiction, pour chaque client
-individuellement, et permet aussi une vue globale (quelles features pèsent
-le plus en moyenne).
-
-Pourquoi optimiser le seuil par coût métier plutôt qu'un seuil arbitraire
-(0.5) : rater un vrai défaut (faux négatif) coûte généralement plus cher
-qu'un refus abusif (faux positif). On teste tous les seuils possibles et on
-choisit celui qui minimise le coût total. cost_fn/cost_fp sont des valeurs
-d'exemple (ratio 5:1, un défaut raté coûte 5x plus cher qu'un refus abusif)
-— à recalibrer avec les vrais chiffres de l'institution avant mise en
-production réelle.
-
-Ce script part du modèle déjà exporté par export_model.py
-(models/model.pkl), pas d'un run MLflow, pour rester utilisable même
-longtemps après l'entraînement.
-
-Usage :
-    python -m src.models.explain_and_calibrate
-"""
-
 import json
 
 import joblib
 import matplotlib
 
-matplotlib.use("Agg")  # pas d'affichage interactif, on sauvegarde en fichier
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -41,9 +15,6 @@ Y_TEST_PATH = "data/y_test.csv"
 
 SHAP_SUMMARY_PLOT_PATH = "reports/shap_summary.png"
 THRESHOLD_OUTPUT_PATH = "models/decision_threshold.json"
-
-# Coûts métier relatifs (à calibrer avec les vrais chiffres de l'institution) :
-# rater un défaut (faux négatif) coûte 5x plus cher qu'un refus abusif (faux positif).
 COST_FALSE_NEGATIVE = 5
 COST_FALSE_POSITIVE = 1
 
@@ -56,17 +27,10 @@ def load_artifacts() -> tuple:
 
 
 def run_shap_analysis(model, X_test: pd.DataFrame) -> None:
-    """Calcule les valeurs SHAP et sauvegarde un summary plot (impact
-    global de chaque feature sur la prédiction)."""
 
     explainer = shap.TreeExplainer(model)
     shap_values = explainer.shap_values(X_test)
 
-    # Selon la version de shap et du modèle, shap_values pour un
-    # classifieur binaire peut être :
-    #   - une liste [array_classe_0, array_classe_1] (anciennes versions)
-    #   - un tableau numpy 3D (n_samples, n_features, n_classes) (shap récent)
-    # Dans les deux cas, on veut la classe positive (probabilité de défaut).
     if isinstance(shap_values, list):
         values_for_positive_class = shap_values[1]
     elif shap_values.ndim == 3:
@@ -89,9 +53,7 @@ def find_optimal_threshold(
     cost_fn: float = COST_FALSE_NEGATIVE,
     cost_fp: float = COST_FALSE_POSITIVE,
 ) -> tuple[float, float]:
-    """Teste tous les seuils possibles et retourne celui qui minimise le
-    coût métier total (cost_fn * faux négatifs + cost_fp * faux positifs)."""
-
+    
     thresholds = np.linspace(0.01, 0.99, 99)
     costs = []
 
