@@ -1,18 +1,3 @@
-"""
-Tests unitaires de l'API de scoring crédit.
-
-Pourquoi tester l'API et pas seulement le modèle : un modèle peut être
-excellent et l'API buguée quand même (mauvais ordre de colonnes, alias
-Pydantic mal géré, valeurs manquantes non gérées). Ces tests couvrent le
-comportement de bout en bout, pas juste le modèle isolé.
-
-Prérequis pour exécuter ces tests : models/model.pkl, models/scaler.pkl et
-models/feature_names.pkl doivent exister (voir Étapes 2.1, 2.3/2.4, 2.5).
-
-Usage :
-    pytest tests/test_api.py -v
-"""
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -47,9 +32,6 @@ HIGH_RISK_PAYLOAD = {
 
 @pytest.fixture
 def client():
-    # Le "with" est essentiel : c'est lui qui déclenche le lifespan
-    # (chargement du modèle/scaler/feature_names). Sans lui, _artifacts
-    # reste vide et /predict échoue avec un KeyError.
     with TestClient(app) as c:
         yield c
 
@@ -70,10 +52,6 @@ def test_predict_valid_client_returns_probability_and_decision(client):
 
 
 def test_predict_high_risk_client_is_more_likely_rejected(client):
-    """Vérifie que le modèle réagit dans le bon sens à un profil dégradé :
-    un client avec utilisation de crédit élevée, retards multiples et
-    revenu bas doit avoir une probabilité de défaut plus élevée qu'un
-    profil normal."""
 
     response_normal = client.post("/predict", json=VALID_PAYLOAD)
     response_high_risk = client.post("/predict", json=HIGH_RISK_PAYLOAD)
@@ -88,10 +66,6 @@ def test_predict_high_risk_client_is_more_likely_rejected(client):
 
 
 def test_predict_rejects_invalid_age(client):
-    """La validation Pydantic doit rejeter un âge impossible (voir
-    remove_impossible_age dans clean_data.py, qui traite ce même problème
-    côté données d'entraînement)."""
-
     invalid_payload = {**VALID_PAYLOAD, "age": -5}
     response = client.post("/predict", json=invalid_payload)
     assert response.status_code == 422
