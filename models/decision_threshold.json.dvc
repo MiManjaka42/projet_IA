@@ -1,5 +1,0 @@
-outs:
-- md5: 78efbb315b8446abaa85c352bff1f5d3
-  size: 324
-  hash: md5
-  path: decision_threshold.json
