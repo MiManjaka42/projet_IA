@@ -31,10 +31,13 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Installer les dépendances ML
+      - name: Installer DVC dans un environnement isolé
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m venv "$RUNNER_TEMP/dvc-venv"
+          "$RUNNER_TEMP/dvc-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/dvc-venv/bin/python" -m pip install -r requirements-dvc.txt
+          "$RUNNER_TEMP/dvc-venv/bin/python" -m pip check
+          "$RUNNER_TEMP/dvc-venv/bin/dvc" --version
 
       - name: Récupérer les données DVC
         env:
@@ -44,8 +47,13 @@ jobs:
             echo "::error::Configurez le secret DVC_GDRIVE_SERVICE_ACCOUNT_JSON."
             exit 1
           fi
-          dvc remote modify --local gdrive-remote gdrive_use_service_account true
-          dvc pull --remote gdrive-remote
+          "$RUNNER_TEMP/dvc-venv/bin/dvc" remote modify --local gdrive-remote gdrive_use_service_account true
+          "$RUNNER_TEMP/dvc-venv/bin/dvc" pull --remote gdrive-remote
+
+      - name: Installer les dépendances ML
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
       - name: Nettoyer les données
         run: python -m src.data.clean_data

@@ -8,6 +8,7 @@ requirements.txt
 .dvc
 .dvcignore
 .venv
+.venv-dvc
 venv
 __pycache__/
 *.pyc

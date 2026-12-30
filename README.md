@@ -64,26 +64,34 @@ le job Render est ignoré. Le déploiement n'est exécuté qu'après un push sur
 │   └── models/                   # entraînement, export, décision, calibration
 ├── tests/test_api.py             # tests API
 ├── Dockerfile                    # image d'inférence pour Render
-├── requirements.txt              # dépendances ML, DVC, MLflow et tests
+├── requirements.txt              # dépendances ML, MLflow et tests
+├── requirements-dvc.txt          # environnement isolé pour le remote Google Drive
 └── requirements-api.txt          # dépendances minimales d'inférence
 ```
 
 ## Exécuter localement
 
-Python 3.12 est recommandé afin de correspondre à l'image Docker.
+Python 3.12 est recommandé afin de correspondre à l'image Docker. DVC utilise
+un environnement séparé pour éviter le conflit de versions OpenSSL avec les
+dépendances du modèle.
 
 ```powershell
+py -3.12 -m venv .venv-dvc
+.\.venv-dvc\Scripts\Activate.ps1
+python -m pip install -r requirements-dvc.txt
+dvc pull
+deactivate
+
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Pour entraîner le modèle, il faut avoir accès au remote Google Drive configuré
-dans DVC, puis exécuter les étapes dans cet ordre :
+Après avoir récupéré les données avec l'environnement DVC ci-dessus, lancer
+l'entraînement dans l'environnement ML :
 
 ```powershell
-dvc pull
 python -m src.data.clean_data
 python -m src.features.build_features
 python -m src.models.train_baseline
