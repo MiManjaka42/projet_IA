@@ -1,0 +1,196 @@
+name: MLOps CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  train-and-test:
+    name: 1-2. Entraînement + Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MLFLOW_TRACKING_URI: sqlite:///mlflow-ci.db
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configurer Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dépendances ML
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Récupérer les données DVC
+        env:
+          GDRIVE_CREDENTIALS_DATA: ${{ secrets.DVC_GDRIVE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$GDRIVE_CREDENTIALS_DATA" ]; then
+            echo "::error::Configurez le secret DVC_GDRIVE_SERVICE_ACCOUNT_JSON."
+            exit 1
+          fi
+          dvc remote modify --local gdrive-remote gdrive_use_service_account true
+          dvc pull --remote gdrive-remote
+
+      - name: Nettoyer les données
+        run: python -m src.data.clean_data
+
+      - name: Construire les features et les jeux train/test
+        run: python -m src.features.build_features
+
+      - name: Entraîner et suivre le modèle avec MLflow
+        run: python -m src.models.train_baseline
+
+      - name: Exporter le modèle entraîné
+        run: python -m src.models.export_model --experiments credit_scoring_baseline
+
+      - name: Calibrer le seuil du modèle entraîné
+        run: python -m src.models.explain_and_calibrate --skip-shap
+
+      - name: Publier les artefacts du modèle pour le job Docker
+        uses: actions/upload-artifact@v4
+        with:
+          name: trained-model
+          path: |
+            models/model.pkl
+            models/scaler.pkl
+            models/feature_names.pkl
+            models/decision_threshold.json
+            models/model_provenance.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Exécuter les tests API et la prédiction
+        run: pytest -q
+
+  build-docker:
+    name: 4. Build Docker
+    runs-on: ubuntu-latest
+    needs: train-and-test
+    timeout-minutes: 30
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Télécharger les artefacts du modèle entraîné
+        uses: actions/download-artifact@v4
+        with:
+          name: trained-model
+          path: models
+
+      - name: Construire l'image Docker
+        run: docker build --tag projet-ia:${{ github.sha }} .
+
+      - name: Démarrer le conteneur et vérifier l'API
+        run: |
+          docker run --detach --name credit-scoring-api \
+            --publish 8000:8000 \
+            --env PORT=8000 \
+            projet-ia:${{ github.sha }}
+
+          healthy=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/health; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$healthy" != "true" ]; then
+            docker logs credit-scoring-api
+            exit 1
+          fi
+
+          response=$(curl --fail --silent --show-error \
+            --request POST http://localhost:8000/predict \
+            --header "Content-Type: application/json" \
+            --data '{
+              "RevolvingUtilizationOfUnsecuredLines": 0.35,
+              "age": 42,
+              "NumberOfTime30-59DaysPastDueNotWorse": 0,
+              "DebtRatio": 0.28,
+              "MonthlyIncome": 4500,
+              "NumberOfOpenCreditLinesAndLoans": 6,
+              "NumberOfTimes90DaysLate": 0,
+              "NumberRealEstateLoansOrLines": 1,
+              "NumberOfTime60-89DaysPastDueNotWorse": 0,
+              "NumberOfDependents": 1
+            }')
+          printf '%s' "$response" | python -c '
+          import json
+          import sys
+          body = json.load(sys.stdin)
+          assert 0 <= body["probability_default"] <= 1
+          assert body["decision"] in {
+              "accordé", "accordé sous condition", "refusé"
+          }
+          '
+
+      - name: Arrêter le conteneur de test
+        if: always()
+        run: docker rm --force credit-scoring-api || true
+
+  deploy-render:
+    name: 5. Déploiement Render
+    runs-on: ubuntu-latest
+    needs:
+      - train-and-test
+      - build-docker
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+    steps:
+      - name: Vérifier la configuration Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Configurez le secret RENDER_DEPLOY_HOOK_URL."
+            exit 1
+          fi
+          if [ -z "$RENDER_SERVICE_URL" ]; then
+            echo "::error::Configurez la variable RENDER_SERVICE_URL."
+            exit 1
+          fi
+
+      - name: Déclencher le déploiement Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            --request POST "$RENDER_DEPLOY_HOOK_URL"
+
+      - name: Vérifier la disponibilité de l'API Render
+        env:
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+        run: |
+          health_url="${RENDER_SERVICE_URL%/}/health"
+          for attempt in $(seq 1 60); do
+            response=$(curl --fail --silent --max-time 5 "$health_url" || true)
+            if [ "$response" = '{"status":"ok"}' ]; then
+              echo "L'endpoint de santé Render répond avec le statut attendu."
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo "::error::L'API Render n'a pas répondu HTTP 200 dans le délai imparti."
+          exit 1

@@ -1,3 +1,4 @@
+import argparse
 import json
 
 import joblib
@@ -97,9 +98,18 @@ def save_threshold(best_threshold: float, best_cost: float) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--skip-shap",
+        action="store_true",
+        help="Calibrate the decision threshold without generating SHAP plots.",
+    )
+    args = parser.parse_args()
+
     model, X_test, y_test = load_artifacts()
 
-    run_shap_analysis(model, X_test)
+    if not args.skip_shap:
+        run_shap_analysis(model, X_test)
 
     y_proba = model.predict_proba(X_test)[:, 1]
     best_threshold, best_cost = find_optimal_threshold(y_test, y_proba)
